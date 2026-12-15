@@ -112,11 +112,12 @@ def ml_metadata_proto_library(
             testonly = testonly,
             visibility = visibility,
         )
+        # The gRPC stubs are in ":<name>_grpc". Keep them out of this
+        # target so that only code using them links grpc++.
         native.cc_library(
             name = name,
             deps = [
                 ":" + name + "_cc_proto",
-                ":" + name + "_grpc",
             ],
             testonly = testonly,
             visibility = visibility,
