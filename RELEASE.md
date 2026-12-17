@@ -2,7 +2,7 @@
 
 ## Major Features and Improvements
 
-*   N/A
+*   Added Python 3.14 support.
 
 ## Breaking Changes
 
@@ -14,7 +14,7 @@
 
 ## Bug Fixed and Other Changes
 
-*   N/A
+*   Aligned `protobuf` (`>=6.31.1,<8`) and `absl-py` (`>=0.9,<3.0.0`) dependency requirements for TensorFlow 2.22.0 compatibility.
 
 # Version 1.21.0
 
