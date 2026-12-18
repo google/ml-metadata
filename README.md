@@ -1,7 +1,7 @@
 
 # ML Metadata
 
-[![Python](https://img.shields.io/badge/python%7C3.10%7C3.11%7C3.12%7C3.13-blue)](https://github.com/google/ml-metadata)
+[![Python](https://img.shields.io/badge/python%7C3.10%7C3.11%7C3.12%7C3.13%7C3.14-blue)](https://github.com/google/ml-metadata)
 [![PyPI](https://badge.fury.io/py/ml-metadata.svg)](https://badge.fury.io/py/ml-metadata)
 
 *ML Metadata (MLMD)* is a library for recording and retrieving metadata

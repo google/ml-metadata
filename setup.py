@@ -164,6 +164,7 @@ setup(
         'Programming Language :: Python :: 3.11',
         'Programming Language :: Python :: 3.12',
         'Programming Language :: Python :: 3.13',
+        'Programming Language :: Python :: 3.14',
         'Programming Language :: Python :: 3 :: Only',
         'Topic :: Scientific/Engineering',
         'Topic :: Scientific/Engineering :: Artificial Intelligence',
@@ -176,10 +177,10 @@ setup(
     # Make sure to sync the versions of common dependencies (absl-py, numpy,
     # six, and protobuf) with TF.
     install_requires=[
-        'absl-py>=0.9,<2.0.0',
+        'absl-py>=0.9,<3.0.0',
         'attrs>=20.3,<24',
         'grpcio>=1.8.6,<2',
-        'protobuf>=6.31.1,<7',
+        'protobuf>=6.31.1,<8',
         'six>=1.10,<2',
     ],
     extras_require={
