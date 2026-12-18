@@ -2,6 +2,24 @@
 
 ## Major Features and Improvements
 
+*   N/A
+
+## Breaking Changes
+
+*   N/A
+
+## Deprecations
+
+*   N/A
+
+## Bug Fixed and Other Changes
+
+*   N/A
+
+# Version 1.22.0
+
+## Major Features and Improvements
+
 *   Added Python 3.14 support.
 
 ## Breaking Changes
@@ -15,6 +33,7 @@
 ## Bug Fixed and Other Changes
 
 *   Aligned `protobuf` (`>=6.31.1,<8`) and `absl-py` (`>=0.9,<3.0.0`) dependency requirements for TensorFlow 2.22.0 compatibility.
+*   Migrated Linux PyPI wheel builds to `manylinux_2_28_x86_64` containers for broad glibc compatibility across Linux distributions.
 
 # Version 1.21.0
 
