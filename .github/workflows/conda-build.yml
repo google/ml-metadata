@@ -15,12 +15,72 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    runs-on: ${{ matrix.os }}
+  build-linux:
+    name: build (manylinux_2_28, ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    container:
+      image: quay.io/pypa/manylinux_2_28_x86_64@sha256:fd7db4e8ed8fd297355900c0ea7124c64d41d0f1c48aa7ae866c5ae8220042d0
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      with:
+        persist-credentials: false
+
+    - name: Configure Python, Java, and Bazel
+      env:
+        PYTHON_VERSION: ${{ matrix.python-version }}
+      run: |
+        dnf install -y -q java-17-openjdk-headless
+        JAVA_HOME_DIR="$(dirname "$(dirname "$(readlink -f "$(which java)")")")"
+        PY_TAG="cp${PYTHON_VERSION//./}-cp${PYTHON_VERSION//./}"
+        mkdir -p "$HOME/.local/bin"
+        curl -fsSL -o "$HOME/.local/bin/bazel" "https://github.com/bazelbuild/bazelisk/releases/download/v1.25.0/bazelisk-linux-amd64"
+        chmod +x "$HOME/.local/bin/bazel"
+        echo "/opt/python/${PY_TAG}/bin" >> "$GITHUB_PATH"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        echo "JAVA_HOME=${JAVA_HOME_DIR}" >> "$GITHUB_ENV"
+        echo "USE_BAZEL_VERSION=7.7.0" >> "$GITHUB_ENV"
+        echo "BAZEL_USE_CPP_ONLY_TOOLCHAIN=1" >> "$GITHUB_ENV"
+        "/opt/python/${PY_TAG}/bin/python" --version
+        USE_BAZEL_VERSION=7.7.0 "$HOME/.local/bin/bazel" --version
+
+    - name: Install build tooling
+      run: |
+        python -m pip install --upgrade pip build wheel "setuptools<69.3" "numpy>=1.23"
+
+    - name: Build the package
+      run: |
+        rm -rf build build_mlmd_tmp dist
+        python -m build --wheel --no-isolation
+
+    - name: Repair wheel (Linux)
+      run: |
+        WHEEL_PATH="$(ls dist/*.whl)"
+        auditwheel repair --plat manylinux_2_28_x86_64 -w dist "${WHEEL_PATH}"
+        rm "${WHEEL_PATH}"
+        ls -lh dist/
+
+    - name: Upload wheel artifact
+      uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
+      with:
+        name: ml-metadata-wheel-manylinux_2_28-py${{ matrix.python-version }}
+        path: dist/*.whl
+
+  build-macos:
+    name: build (macos-latest, ${{ matrix.python-version }})
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
 
     steps:
@@ -32,7 +92,7 @@ jobs:
     - name: Setup Micromamba
       uses: mamba-org/setup-micromamba@4b9113af4fba0e9e1124b252dd6497a419e7396d # v1.11.0
       with:
-        environment-file: ${{ matrix.os == 'macos-latest' && 'ci/environment-macos.yml' || 'ci/environment.yml' }}
+        environment-file: ci/environment-macos.yml
         cache-environment: true
         create-args: >-
           python=${{ matrix.python-version }}
@@ -46,25 +106,19 @@ jobs:
     - name: Install Bazel
       shell: bash -l {0}
       run: |
-        # Install Bazelisk (manages Bazel versions)
         ARCH="amd64"
         if [ "$(uname -m)" == "arm64" ]; then
           ARCH="arm64"
         fi
-
         mkdir -p "$HOME/.local/bin"
-        if [ "$RUNNER_OS" == "Linux" ]; then
-          curl -Lo "$HOME/.local/bin/bazel" "https://github.com/bazelbuild/bazelisk/releases/download/v1.25.0/bazelisk-linux-${ARCH}"
-        elif [ "$RUNNER_OS" == "macOS" ]; then
-          curl -Lo "$HOME/.local/bin/bazel" "https://github.com/bazelbuild/bazelisk/releases/download/v1.25.0/bazelisk-darwin-${ARCH}"
-        fi
+        curl -fsSL -o "$HOME/.local/bin/bazel" "https://github.com/bazelbuild/bazelisk/releases/download/v1.25.0/bazelisk-darwin-${ARCH}"
         chmod +x "$HOME/.local/bin/bazel"
         if [ -n "$CONDA_PREFIX" ]; then
           cp "$HOME/.local/bin/bazel" "$CONDA_PREFIX/bin/bazel"
         fi
-        echo "$HOME/.local/bin" >> $GITHUB_PATH
-        echo "USE_BAZEL_VERSION=7.7.0" >> $GITHUB_ENV
-        echo "BAZEL_USE_CPP_ONLY_TOOLCHAIN=1" >> $GITHUB_ENV
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        echo "USE_BAZEL_VERSION=7.7.0" >> "$GITHUB_ENV"
+        echo "BAZEL_USE_CPP_ONLY_TOOLCHAIN=1" >> "$GITHUB_ENV"
         bazel --version
 
     - name: Install build tooling
@@ -79,26 +133,17 @@ jobs:
         rm -rf build build_mlmd_tmp dist
         python -m build --wheel --no-isolation
 
-    - name: Repair wheel (Linux)
-      if: runner.os == 'Linux'
-      shell: bash -l {0}
-      run: |
-        python -m pip install auditwheel
-        WHEEL_PATH="$(ls dist/*.whl)"
-        auditwheel repair --plat auto -w dist "${WHEEL_PATH}"
-        rm "${WHEEL_PATH}"
-
     - name: Upload wheel artifact
       uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
       with:
-        name: ml-metadata-wheel-${{ matrix.os }}-py${{ matrix.python-version }}
+        name: ml-metadata-wheel-macos-latest-py${{ matrix.python-version }}
         path: dist/*.whl
 
   upload_to_pypi:
     name: Upload to PyPI
     runs-on: ubuntu-latest
     if: (github.event_name == 'release' && startsWith(github.ref, 'refs/tags')) || (github.event_name == 'workflow_dispatch')
-    needs: [build]
+    needs: [build-linux, build-macos]
     environment:
       name: pypi
       url: https://pypi.org/p/ml-metadata/
