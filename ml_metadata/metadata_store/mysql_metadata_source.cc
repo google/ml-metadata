@@ -112,7 +112,7 @@ absl::Status BuildErrorStatus(const absl::StatusCode status_code,
                               const int64_t mysql_error_code,
                               absl::string_view mysql_error_message) {
   auto error_status = absl::Status(
-      status_code, absl::StrCat(error_message, ": errno: ", mysql_error_message,
+      status_code, absl::StrCat(error_message, ": errno: ", mysql_error_code,
                                 ", error: ", mysql_error_message));
   MySQLSourceErrorInfo error_info;
   error_info.set_mysql_error_code(mysql_error_code);
@@ -161,16 +161,17 @@ Status MySqlMetadataSource::ConnectImpl() {
   }
 
   mysql_options(db_, MYSQL_DEFAULT_AUTH, "mysql_native_password");
-  // Connect to the MYSQL server.
-  db_ = mysql_real_connect(
-          db_, config_.host().empty() ? nullptr : config_.host().c_str(),
-          config_.user().empty() ? nullptr : config_.user().c_str(),
-          config_.password().empty() ? nullptr : config_.password().c_str(),
-          /*db=*/nullptr, config_.port(),
-          config_.socket().empty() ? nullptr : config_.socket().c_str(),
-          /*clientflag=*/0UL);
+  // Connect to the MYSQL server. On failure mysql_real_connect returns NULL,
+  // so keep db_ for mysql_errno() and mysql_error().
+  MYSQL* connected = mysql_real_connect(
+      db_, config_.host().empty() ? nullptr : config_.host().c_str(),
+      config_.user().empty() ? nullptr : config_.user().c_str(),
+      config_.password().empty() ? nullptr : config_.password().c_str(),
+      /*db=*/nullptr, config_.port(),
+      config_.socket().empty() ? nullptr : config_.socket().c_str(),
+      /*clientflag=*/0UL);
 
-  if (!db_) {
+  if (!connected) {
     LOG(ERROR)
         << "MySQL database was not initialized. Please ensure your "
            "MySQL server is running. Also, this error might be caused by "
@@ -180,9 +181,12 @@ Status MySqlMetadataSource::ConnectImpl() {
            "upgrading-to-mysql-8-0-default-authentication-plugin-"
            "considerations/>"
            "to fix this issue.";
-    return BuildErrorStatus(absl::StatusCode::kInternal,
-                            "mysql_real_connect failed", mysql_errno(db_),
-                            mysql_error(db_));
+    Status status = BuildErrorStatus(absl::StatusCode::kInternal,
+                                     "mysql_real_connect failed",
+                                     mysql_errno(db_), mysql_error(db_));
+    mysql_close(db_);
+    db_ = nullptr;
+    return status;
   }
 
   // Return an error if the default storage engine doesn't support transactions.
