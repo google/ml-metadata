@@ -1,4 +1,4 @@
-name: Build ml-metadata with Conda
+name: Build and test ml-metadata
 
 on:
   push:
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-linux:
-    name: build (manylinux_2_28, ${{ matrix.python-version }})
+    name: build & test (manylinux_2_28, ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     container:
       image: quay.io/pypa/manylinux_2_28_x86_64@sha256:fd7db4e8ed8fd297355900c0ea7124c64d41d0f1c48aa7ae866c5ae8220042d0
@@ -67,6 +67,17 @@ jobs:
         rm "${WHEEL_PATH}"
         ls -lh dist/
 
+    - name: Test repaired wheel
+      run: |
+        python -m pip install --no-cache-dir dist/*.whl pytest
+        rm -rf /tmp/mlmd_tests
+        mkdir -p /tmp/mlmd_tests
+        cp -r ml_metadata/metadata_store /tmp/mlmd_tests/
+        cd /tmp
+        python -c "import ml_metadata; print(ml_metadata.__file__); assert 'site-packages' in ml_metadata.__file__"
+        python -m pytest -vv /tmp/mlmd_tests/metadata_store
+        rm -rf /tmp/mlmd_tests
+
     - name: Upload wheel artifact
       uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
       with:
@@ -74,7 +85,7 @@ jobs:
         path: dist/*.whl
 
   build-macos:
-    name: build (macos-latest, ${{ matrix.python-version }})
+    name: build & test (macos-latest, ${{ matrix.python-version }})
     runs-on: macos-latest
     permissions:
       contents: read
@@ -132,6 +143,18 @@ jobs:
         unset APPLE_SDK_VERSION_OVERRIDE XCODE_VERSION_OVERRIDE
         rm -rf build build_mlmd_tmp dist
         python -m build --wheel --no-isolation
+
+    - name: Test built wheel
+      shell: bash -l {0}
+      run: |
+        python -m pip install --no-cache-dir dist/*.whl pytest
+        rm -rf /tmp/mlmd_tests
+        mkdir -p /tmp/mlmd_tests
+        cp -r ml_metadata/metadata_store /tmp/mlmd_tests/
+        cd /tmp
+        python -c "import ml_metadata; print(ml_metadata.__file__); assert 'site-packages' in ml_metadata.__file__"
+        python -m pytest -vv /tmp/mlmd_tests/metadata_store
+        rm -rf /tmp/mlmd_tests
 
     - name: Upload wheel artifact
       uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
